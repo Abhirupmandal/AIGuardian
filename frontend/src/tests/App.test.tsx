@@ -17,13 +17,13 @@ describe("AI Guardian Dashboard", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders title and all five monitoring dimension cards", async () => {
+  it("renders title and all five corrected monitoring dimension cards", async () => {
     render(<App />);
     expect(await screen.findByText("AI Guardian")).toBeInTheDocument();
-    expect(screen.getByText("Data & Concept Drift")).toBeInTheDocument();
+    expect(screen.getByText("Data Drift")).toBeInTheDocument();
     expect(screen.getByText("Model Performance")).toBeInTheDocument();
-    expect(screen.getByText("Fairness & Bias")).toBeInTheDocument();
-    expect(screen.getByText("Safety & Robustness")).toBeInTheDocument();
-    expect(screen.getByText("Explainability & Governance")).toBeInTheDocument();
+    expect(screen.getByText("Fairness")).toBeInTheDocument();
+    expect(screen.getByText("Security")).toBeInTheDocument();
+    expect(screen.getByText("Operational Health")).toBeInTheDocument();
   });
 });

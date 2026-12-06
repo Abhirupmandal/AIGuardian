@@ -9,11 +9,11 @@ import type {
 } from "./types/api";
 
 const DIMENSIONS: { key: DimensionName; label: string }[] = [
-  { key: "drift", label: "Data & Concept Drift" },
+  { key: "drift", label: "Data Drift" },
   { key: "performance", label: "Model Performance" },
-  { key: "fairness", label: "Fairness & Bias" },
-  { key: "safety", label: "Safety & Robustness" },
-  { key: "governance", label: "Explainability & Governance" },
+  { key: "fairness", label: "Fairness" },
+  { key: "security", label: "Security" },
+  { key: "operational_health", label: "Operational Health" },
 ];
 
 const SCENARIOS: { value: SyntheticScenario; label: string }[] = [
@@ -21,7 +21,8 @@ const SCENARIOS: { value: SyntheticScenario; label: string }[] = [
   { value: "data_drift", label: "Data Drift Spike" },
   { value: "performance_degradation", label: "Performance Degradation" },
   { value: "fairness_skew", label: "Fairness Skew" },
-  { value: "safety_incident", label: "Safety Incident" },
+  { value: "security_incident", label: "Security Incident" },
+  { value: "operational_degradation", label: "Operational Degradation" },
   { value: "degraded_quality", label: "Degraded Telemetry Quality" },
 ];
 

@@ -15,6 +15,7 @@ from app.engines.base import (
     build_default_registry,
     score_to_severity,
 )
+from app.governance.policy import evaluate_snapshot_policy
 from app.models.snapshot import MetricSnapshot
 from app.repositories.snapshot_repo import SnapshotRepository
 from app.repositories.system_repo import SystemRepository
@@ -25,8 +26,8 @@ DEFAULT_DIMENSION_WEIGHTS: dict[DimensionName, float] = {
     DimensionName.DRIFT: 0.20,
     DimensionName.PERFORMANCE: 0.20,
     DimensionName.FAIRNESS: 0.20,
-    DimensionName.SAFETY: 0.20,
-    DimensionName.GOVERNANCE: 0.20,
+    DimensionName.SECURITY: 0.20,
+    DimensionName.OPERATIONAL_HEALTH: 0.20,
 }
 
 
@@ -77,6 +78,7 @@ class SnapshotService:
         overall_score, has_degraded = _compute_composite_risk(
             evaluations, system.thresholds_config or {}
         )
+        risk_level = score_to_severity(overall_score)
 
         dimension_scores: dict[str, Any] = {}
         dimension_details: dict[str, Any] = {}
@@ -97,12 +99,21 @@ class SnapshotService:
             }
             engine_versions[key] = ev.engine_version
 
+        policy_report = evaluate_snapshot_policy(
+            risk_tier=system.risk_tier,
+            overall_risk_score=overall_score,
+            risk_level=risk_level,
+            has_degraded_dimensions=has_degraded,
+        )
+
         quality_scores = [float(e.data_quality_score) for e in events]
         missing_occurrences = sum(len(e.missing_fields or []) for e in events)
         data_quality_summary = {
             "avg_quality_score": round(fmean(quality_scores), 4),
             "min_quality_score": round(min(quality_scores), 4),
             "missing_field_occurrences": missing_occurrences,
+            "policy_compliant": policy_report.compliant,
+            "triggered_policies": policy_report.triggered_policies,
         }
 
         snapshot = MetricSnapshot(
@@ -112,7 +123,7 @@ class SnapshotService:
             window_end=window_end,
             sample_count=len(events),
             overall_risk_score=overall_score,
-            risk_level=score_to_severity(overall_score).value,
+            risk_level=risk_level.value,
             has_degraded_dimensions=has_degraded,
             dimension_scores=dimension_scores,
             dimension_details=dimension_details,
@@ -136,11 +147,14 @@ def _compute_composite_risk(
             has_degraded = True
         if ev.risk_score is None:
             continue
-        weight = float(
-            thresholds_config.get(
-                f"weight_{ev.dimension.value}",
-                DEFAULT_DIMENSION_WEIGHTS[ev.dimension],
-            )
+        weight = max(
+            0.0,
+            float(
+                thresholds_config.get(
+                    f"weight_{ev.dimension.value}",
+                    DEFAULT_DIMENSION_WEIGHTS[ev.dimension],
+                )
+            ),
         )
         weighted_sum += ev.risk_score * weight
         weight_total += weight

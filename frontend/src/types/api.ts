@@ -1,4 +1,9 @@
-export type DimensionName = "drift" | "performance" | "fairness" | "safety" | "governance";
+export type DimensionName =
+  | "drift"
+  | "performance"
+  | "fairness"
+  | "security"
+  | "operational_health";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical" | "unknown";
 
@@ -9,7 +14,8 @@ export type SyntheticScenario =
   | "data_drift"
   | "performance_degradation"
   | "fairness_skew"
-  | "safety_incident"
+  | "security_incident"
+  | "operational_degradation"
   | "degraded_quality";
 
 export interface AISystem {
@@ -52,6 +58,8 @@ export interface MetricSnapshot {
     avg_quality_score: number;
     min_quality_score: number;
     missing_field_occurrences: number;
+    policy_compliant?: boolean;
+    triggered_policies?: string[];
   };
   engine_versions: Record<string, string>;
 }

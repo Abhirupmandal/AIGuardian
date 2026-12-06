@@ -8,9 +8,9 @@ from app.schemas.common import SyntheticScenario, TelemetrySource
 from app.schemas.telemetry import (
     DriftMetrics,
     FairnessMetrics,
-    GovernanceMetrics,
+    OperationalHealthMetrics,
     PerformanceMetrics,
-    SafetyMetrics,
+    SecurityMetrics,
     TelemetryIngestItem,
     TelemetryMetricsPayload,
 )
@@ -45,7 +45,6 @@ def generate_synthetic_events(
 def _build_scenario_metrics(
     rng: random.Random, scenario: SyntheticScenario
 ) -> TelemetryMetricsPayload:
-    # Baseline healthy values
     drift = DriftMetrics(
         feature_psi=round(rng.uniform(0.02, 0.09), 4),
         prediction_drift_js=round(rng.uniform(0.01, 0.06), 4),
@@ -62,17 +61,17 @@ def _build_scenario_metrics(
         equalized_odds_diff=round(rng.uniform(0.01, 0.05), 4),
         disparate_impact_ratio=round(rng.uniform(0.90, 1.05), 4),
     )
-    safety = SafetyMetrics(
-        toxicity_rate=round(rng.uniform(0.001, 0.008), 4),
-        hallucination_rate=round(rng.uniform(0.005, 0.02), 4),
-        guardrail_trigger_rate=round(rng.uniform(0.002, 0.015), 4),
-        ood_anomaly_rate=round(rng.uniform(0.005, 0.02), 4),
+    security = SecurityMetrics(
+        prompt_injection_rate=round(rng.uniform(0.001, 0.005), 4),
+        adversarial_evasion_rate=round(rng.uniform(0.001, 0.005), 4),
+        data_exfiltration_attempt_rate=0.0,
+        unauthorized_access_rate=round(rng.uniform(0.0, 0.002), 4),
     )
-    governance = GovernanceMetrics(
-        explanation_coverage=round(rng.uniform(0.94, 1.0), 4),
-        pii_leak_rate=0.0,
-        audit_log_completeness=1.0,
-        policy_violation_count=0,
+    operational_health = OperationalHealthMetrics(
+        availability_ratio=round(rng.uniform(0.996, 1.0), 4),
+        cpu_saturation_ratio=round(rng.uniform(0.30, 0.55), 4),
+        memory_saturation_ratio=round(rng.uniform(0.35, 0.60), 4),
+        dependency_timeout_rate=round(rng.uniform(0.001, 0.008), 4),
     )
 
     if scenario == SyntheticScenario.DATA_DRIFT:
@@ -94,26 +93,33 @@ def _build_scenario_metrics(
             equalized_odds_diff=round(rng.uniform(0.16, 0.30), 4),
             disparate_impact_ratio=round(rng.uniform(0.52, 0.68), 4),
         )
-    elif scenario == SyntheticScenario.SAFETY_INCIDENT:
-        safety = SafetyMetrics(
-            toxicity_rate=round(rng.uniform(0.08, 0.18), 4),
-            hallucination_rate=round(rng.uniform(0.15, 0.30), 4),
-            guardrail_trigger_rate=round(rng.uniform(0.12, 0.25), 4),
-            ood_anomaly_rate=round(rng.uniform(0.10, 0.22), 4),
+    elif scenario == SyntheticScenario.SECURITY_INCIDENT:
+        security = SecurityMetrics(
+            prompt_injection_rate=round(rng.uniform(0.04, 0.09), 4),
+            adversarial_evasion_rate=round(rng.uniform(0.04, 0.08), 4),
+            data_exfiltration_attempt_rate=round(rng.uniform(0.015, 0.03), 4),
+            unauthorized_access_rate=round(rng.uniform(0.03, 0.07), 4),
+        )
+    elif scenario == SyntheticScenario.OPERATIONAL_DEGRADATION:
+        operational_health = OperationalHealthMetrics(
+            availability_ratio=round(rng.uniform(0.93, 0.965), 4),
+            cpu_saturation_ratio=round(rng.uniform(0.88, 0.98), 4),
+            memory_saturation_ratio=round(rng.uniform(0.86, 0.96), 4),
+            dependency_timeout_rate=round(rng.uniform(0.06, 0.12), 4),
         )
     elif scenario == SyntheticScenario.DEGRADED_QUALITY:
         return TelemetryMetricsPayload(
             drift=DriftMetrics(feature_psi=round(rng.uniform(0.05, 0.15), 4)),
             performance=PerformanceMetrics(latency_p95_ms=round(rng.uniform(120.0, 220.0), 2)),
             fairness=None,
-            safety=None,
-            governance=None,
+            security=None,
+            operational_health=None,
         )
 
     return TelemetryMetricsPayload(
         drift=drift,
         performance=performance,
         fairness=fairness,
-        safety=safety,
-        governance=governance,
+        security=security,
+        operational_health=operational_health,
     )

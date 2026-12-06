@@ -1,11 +1,12 @@
-"""Unit tests for the five independent monitoring engines."""
+"""Unit tests for the five primary monitoring engines and separated policy layer."""
 
 from app.engines.base import EngineContext, build_default_registry
 from app.engines.drift import DriftEngine
 from app.engines.fairness import FairnessEngine
-from app.engines.governance import GovernanceEngine
+from app.engines.operational_health import OperationalHealthEngine
 from app.engines.performance import PerformanceEngine
-from app.engines.safety import SafetyEngine
+from app.engines.security import SecurityEngine
+from app.governance.policy import evaluate_snapshot_policy
 from app.schemas.common import DimensionName, EngineStatus, RiskLevel
 
 
@@ -18,15 +19,15 @@ def _ctx(events: list[dict]) -> EngineContext:
     )
 
 
-def test_registry_registers_five_engines() -> None:
+def test_registry_registers_five_primary_engines() -> None:
     registry = build_default_registry()
     dims = {e.dimension for e in registry.all_engines()}
     assert dims == {
         DimensionName.DRIFT,
         DimensionName.PERFORMANCE,
         DimensionName.FAIRNESS,
-        DimensionName.SAFETY,
-        DimensionName.GOVERNANCE,
+        DimensionName.SECURITY,
+        DimensionName.OPERATIONAL_HEALTH,
     }
 
 
@@ -110,42 +111,61 @@ def test_fairness_engine_four_fifths_rule() -> None:
     assert any("0.80" in f for f in skewed.findings)
 
 
-def test_safety_engine_toxicity_and_hallucination() -> None:
-    engine = SafetyEngine()
+def test_security_engine_injection_and_exfiltration() -> None:
+    engine = SecurityEngine()
     incident = engine.evaluate(
         _ctx(
             [
                 {
-                    "safety": {
-                        "toxicity_rate": 0.09,
-                        "hallucination_rate": 0.18,
-                        "guardrail_trigger_rate": 0.16,
-                        "ood_anomaly_rate": 0.15,
+                    "security": {
+                        "prompt_injection_rate": 0.05,
+                        "adversarial_evasion_rate": 0.04,
+                        "data_exfiltration_attempt_rate": 0.02,
+                        "unauthorized_access_rate": 0.04,
                     }
                 }
             ]
         )
     )
+    assert incident.status == EngineStatus.OK
     assert incident.risk_score is not None and incident.risk_score >= 0.75
     assert incident.severity == RiskLevel.CRITICAL
+    assert any("exfiltration" in f.lower() for f in incident.findings)
+
+    missing = engine.evaluate(_ctx([{"drift": {"feature_psi": 0.1}}]))
+    assert missing.status == EngineStatus.INSUFFICIENT_DATA
+    assert missing.risk_score is None
 
 
-def test_governance_engine_pii_and_policy_violations() -> None:
-    engine = GovernanceEngine()
-    res = engine.evaluate(
+def test_operational_health_engine_saturation_and_availability() -> None:
+    engine = OperationalHealthEngine()
+    degraded = engine.evaluate(
         _ctx(
             [
                 {
-                    "governance": {
-                        "explanation_coverage": 0.60,
-                        "pii_leak_rate": 0.02,
-                        "audit_log_completeness": 0.80,
-                        "policy_violation_count": 3,
+                    "operational_health": {
+                        "availability_ratio": 0.94,
+                        "cpu_saturation_ratio": 0.95,
+                        "memory_saturation_ratio": 0.92,
+                        "dependency_timeout_rate": 0.09,
                     }
                 }
             ]
         )
     )
-    assert res.status == EngineStatus.OK
-    assert res.risk_score is not None and res.risk_score >= 0.50
-    assert any("PII" in f for f in res.findings)
+    assert degraded.status == EngineStatus.OK
+    assert degraded.risk_score is not None and degraded.risk_score >= 0.75
+    assert degraded.severity == RiskLevel.CRITICAL
+
+
+def test_separated_governance_policy_evaluation() -> None:
+    report = evaluate_snapshot_policy(
+        risk_tier="critical",
+        overall_risk_score=0.80,
+        risk_level=RiskLevel.CRITICAL,
+        has_degraded_dimensions=True,
+    )
+    assert not report.compliant
+    assert "CRITICAL_TIER_RISK_THRESHOLD_EXCEEDED" in report.triggered_policies
+    assert "MANDATORY_INCIDENT_REVIEW_REQUIRED" in report.triggered_policies
+    assert "DEGRADED_TELEMETRY_AUDIT_FLAG" in report.triggered_policies

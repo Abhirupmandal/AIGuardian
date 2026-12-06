@@ -112,17 +112,17 @@ class EngineRegistry:
 
 
 def build_default_registry() -> EngineRegistry:
-    """Instantiate registry with the five core AI Guardian monitoring engines."""
+    """Instantiate registry with the five primary AI Guardian monitoring engines."""
     from app.engines.drift import DriftEngine
     from app.engines.fairness import FairnessEngine
-    from app.engines.governance import GovernanceEngine
+    from app.engines.operational_health import OperationalHealthEngine
     from app.engines.performance import PerformanceEngine
-    from app.engines.safety import SafetyEngine
+    from app.engines.security import SecurityEngine
 
     registry = EngineRegistry()
     registry.register(DriftEngine())
     registry.register(PerformanceEngine())
     registry.register(FairnessEngine())
-    registry.register(SafetyEngine())
-    registry.register(GovernanceEngine())
+    registry.register(SecurityEngine())
+    registry.register(OperationalHealthEngine())
     return registry

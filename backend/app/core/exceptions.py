@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -37,7 +38,7 @@ class ConflictError(AIGuardianError):
 
 
 class InsufficientDataError(AIGuardianError):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     error_code = "INSUFFICIENT_DATA"
 
 
@@ -65,6 +66,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            content=_error_payload("VALIDATION_ERROR", "Request validation failed.", exc.errors()),
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content=_error_payload(
+                "VALIDATION_ERROR", "Request validation failed.", jsonable_encoder(exc.errors())
+            ),
         )

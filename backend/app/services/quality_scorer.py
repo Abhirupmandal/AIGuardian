@@ -9,12 +9,17 @@ EXPECTED_DIMENSION_FIELDS: dict[str, tuple[str, ...]] = {
     "drift": ("feature_psi", "prediction_drift_js", "covariate_shift_score"),
     "performance": ("accuracy", "latency_p95_ms", "error_rate", "avg_confidence"),
     "fairness": ("demographic_parity_diff", "equalized_odds_diff", "disparate_impact_ratio"),
-    "safety": ("toxicity_rate", "hallucination_rate", "guardrail_trigger_rate", "ood_anomaly_rate"),
-    "governance": (
-        "explanation_coverage",
-        "pii_leak_rate",
-        "audit_log_completeness",
-        "policy_violation_count",
+    "security": (
+        "prompt_injection_rate",
+        "adversarial_evasion_rate",
+        "data_exfiltration_attempt_rate",
+        "unauthorized_access_rate",
+    ),
+    "operational_health": (
+        "availability_ratio",
+        "cpu_saturation_ratio",
+        "memory_saturation_ratio",
+        "dependency_timeout_rate",
     ),
 }
 

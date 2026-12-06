@@ -7,8 +7,8 @@ class DimensionName(StrEnum):
     DRIFT = "drift"
     PERFORMANCE = "performance"
     FAIRNESS = "fairness"
-    SAFETY = "safety"
-    GOVERNANCE = "governance"
+    SECURITY = "security"
+    OPERATIONAL_HEALTH = "operational_health"
 
 
 class RiskLevel(StrEnum):
@@ -35,5 +35,6 @@ class SyntheticScenario(StrEnum):
     DATA_DRIFT = "data_drift"
     PERFORMANCE_DEGRADATION = "performance_degradation"
     FAIRNESS_SKEW = "fairness_skew"
-    SAFETY_INCIDENT = "safety_incident"
+    SECURITY_INCIDENT = "security_incident"
+    OPERATIONAL_DEGRADATION = "operational_degradation"
     DEGRADED_QUALITY = "degraded_quality"

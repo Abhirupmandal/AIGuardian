@@ -55,13 +55,13 @@ class FairnessMetrics(BaseModel):
         return _validate_finite(v)
 
 
-class SafetyMetrics(BaseModel):
+class SecurityMetrics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    toxicity_rate: float | None = Field(default=None, ge=0.0, le=1.0)
-    hallucination_rate: float | None = Field(default=None, ge=0.0, le=1.0)
-    guardrail_trigger_rate: float | None = Field(default=None, ge=0.0, le=1.0)
-    ood_anomaly_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    prompt_injection_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    adversarial_evasion_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    data_exfiltration_attempt_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    unauthorized_access_rate: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("*")
     @classmethod
@@ -69,13 +69,18 @@ class SafetyMetrics(BaseModel):
         return _validate_finite(v)
 
 
-class GovernanceMetrics(BaseModel):
+class OperationalHealthMetrics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    explanation_coverage: float | None = Field(default=None, ge=0.0, le=1.0)
-    pii_leak_rate: float | None = Field(default=None, ge=0.0, le=1.0)
-    audit_log_completeness: float | None = Field(default=None, ge=0.0, le=1.0)
-    policy_violation_count: int | None = Field(default=None, ge=0)
+    availability_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    cpu_saturation_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    memory_saturation_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    dependency_timeout_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+
+    @field_validator("*")
+    @classmethod
+    def check_finite(cls, v: float | None) -> float | None:
+        return _validate_finite(v)
 
 
 class TelemetryMetricsPayload(BaseModel):
@@ -84,12 +89,14 @@ class TelemetryMetricsPayload(BaseModel):
     drift: DriftMetrics | None = None
     performance: PerformanceMetrics | None = None
     fairness: FairnessMetrics | None = None
-    safety: SafetyMetrics | None = None
-    governance: GovernanceMetrics | None = None
+    security: SecurityMetrics | None = None
+    operational_health: OperationalHealthMetrics | None = None
 
     @model_validator(mode="after")
     def require_at_least_one_dimension(self) -> "TelemetryMetricsPayload":
-        if not any([self.drift, self.performance, self.fairness, self.safety, self.governance]):
+        if not any(
+            [self.drift, self.performance, self.fairness, self.security, self.operational_health]
+        ):
             raise ValueError("At least one monitoring dimension must be provided.")
         return self
 
