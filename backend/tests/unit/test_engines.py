@@ -31,7 +31,7 @@ def test_registry_registers_five_primary_engines() -> None:
     }
 
 
-def test_drift_engine_normal_and_high_risk() -> None:
+def test_drift_engine_normal_high_and_configurable_outlier_clipping() -> None:
     engine = DriftEngine()
     low = engine.evaluate(
         _ctx(
@@ -48,26 +48,31 @@ def test_drift_engine_normal_and_high_risk() -> None:
     )
     assert low.status == EngineStatus.OK
     assert low.severity == RiskLevel.LOW
+    assert low.indicator_coverage == 1.0
+    assert low.confidence is None
     assert low.risk_score is not None and low.risk_score < 0.25
 
-    high = engine.evaluate(
-        _ctx(
-            [
-                {
-                    "drift": {
-                        "feature_psi": 0.45,
-                        "prediction_drift_js": 0.40,
-                        "covariate_shift_score": 0.50,
-                    }
+    custom_ctx = EngineContext(
+        system_id="00000000-0000-0000-0000-000000000001",
+        baseline_config={},
+        thresholds_config={"drift_psi_critical": 0.50, "drift_psi_outlier_upper": 1.0},
+        raw_events=[
+            {
+                "drift": {
+                    "feature_psi": 1.5,
+                    "prediction_drift_js": 0.0,
+                    "covariate_shift_score": 0.0,
                 }
-            ]
-        )
+            }
+        ],
     )
-    assert high.risk_score is not None and high.risk_score >= 0.75
-    assert high.severity == RiskLevel.CRITICAL
+    clipped = engine.evaluate(custom_ctx)
+    assert clipped.outliers_clipped == 1
+    assert clipped.indicators["avg_feature_psi"] == 1.0
+    assert clipped.normalization_metadata["thresholds"]["drift_psi_outlier_upper"] == 1.0
 
 
-def test_performance_engine_sla_breach_and_missing_data() -> None:
+def test_performance_engine_sla_breach_missing_and_configurable_outlier() -> None:
     engine = PerformanceEngine()
     breach = engine.evaluate(
         _ctx(
@@ -84,11 +89,29 @@ def test_performance_engine_sla_breach_and_missing_data() -> None:
         )
     )
     assert breach.status == EngineStatus.OK
+    assert breach.indicator_coverage == 1.0
+    assert breach.confidence is None
     assert breach.risk_score is not None and breach.risk_score >= 0.75
+
+    custom_ctx = EngineContext(
+        system_id="00000000-0000-0000-0000-000000000001",
+        baseline_config={"baseline_accuracy": 0.92, "latency_sla_ms": 200.0},
+        thresholds_config={"performance_latency_outlier_upper_ms": 500.0},
+        raw_events=[{"performance": {"latency_p95_ms": 900.0}}],
+    )
+    clipped = engine.evaluate(custom_ctx)
+    assert clipped.outliers_clipped == 1
+    assert clipped.indicators["avg_latency_p95_ms"] == 500.0
+    assert (
+        clipped.normalization_metadata["thresholds"]["performance_latency_outlier_upper_ms"]
+        == 500.0
+    )
 
     missing = engine.evaluate(_ctx([{"drift": {"feature_psi": 0.1}}]))
     assert missing.status == EngineStatus.INSUFFICIENT_DATA
     assert missing.risk_score is None
+    assert missing.indicator_coverage == 0.0
+    assert missing.confidence is None
     assert missing.severity == RiskLevel.UNKNOWN
 
 

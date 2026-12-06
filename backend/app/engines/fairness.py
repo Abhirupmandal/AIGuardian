@@ -67,7 +67,7 @@ class FairnessEngine:
 
         risk_score = round(clamp01(sum(sub_scores) / len(sub_scores)), 4)
         availability = build_availability(available, EXPECTED_FAIRNESS_INDICATORS)
-        confidence = float(availability["availability_ratio"])
+        indicator_coverage = float(availability["availability_ratio"])
         status = (
             EngineStatus.OK
             if len(available) == len(EXPECTED_FAIRNESS_INDICATORS)
@@ -81,7 +81,8 @@ class FairnessEngine:
             risk_score=risk_score,
             severity=score_to_severity(risk_score),
             status=status,
-            confidence=confidence,
+            indicator_coverage=indicator_coverage,
+            confidence=None,
             engine_version=self.version,
             indicators={
                 "avg_demographic_parity_diff": dp_mean,

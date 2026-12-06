@@ -49,9 +49,7 @@ def parse_flat_record(
     security = SecurityMetrics(
         prompt_injection_rate=_opt_float(row, "security.prompt_injection_rate"),
         adversarial_evasion_rate=_opt_float(row, "security.adversarial_evasion_rate"),
-        data_exfiltration_attempt_rate=_opt_float(
-            row, "security.data_exfiltration_attempt_rate"
-        ),
+        data_exfiltration_attempt_rate=_opt_float(row, "security.data_exfiltration_attempt_rate"),
         unauthorized_access_rate=_opt_float(row, "security.unauthorized_access_rate"),
     )
     operational_health = OperationalHealthMetrics(

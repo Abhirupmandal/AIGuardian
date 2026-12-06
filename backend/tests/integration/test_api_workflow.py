@@ -70,6 +70,17 @@ async def test_per_system_weight_validation(client: AsyncClient) -> None:
     )
     assert neg_weight.status_code == 422
 
+    bad_outlier = await client.post(
+        "/api/v1/systems",
+        json={
+            "slug": "bad-outlier-sys",
+            "name": "Bad Outlier",
+            "model_version": "1.0.0",
+            "thresholds_config": {"drift_psi_outlier_upper": 0.0},
+        },
+    )
+    assert bad_outlier.status_code == 422
+
 
 @pytest.mark.asyncio
 async def test_duplicate_detection_and_snapshot_reproducibility(client: AsyncClient) -> None:
@@ -118,8 +129,31 @@ async def test_duplicate_detection_and_snapshot_reproducibility(client: AsyncCli
     )
     assert dup_resp.status_code == 201
     dup_body = dup_resp.json()
+    assert dup_body["ingested_count"] == 1
     assert dup_body["duplicate_count"] == 1
     assert dup_body["events"][1]["is_duplicate"] is True
+
+    # Identical payload WITHOUT client event_id must NOT be treated as duplicate
+    no_id_resp = await client.post(
+        "/api/v1/telemetry/ingest",
+        json={
+            "events": [
+                {
+                    "system_id": system_id,
+                    "timestamp": ts,
+                    "metrics": {"drift": {"feature_psi": 0.08}},
+                },
+                {
+                    "system_id": system_id,
+                    "timestamp": ts,
+                    "metrics": {"drift": {"feature_psi": 0.08}},
+                },
+            ]
+        },
+    )
+    assert no_id_resp.status_code == 201
+    assert no_id_resp.json()["ingested_count"] == 2
+    assert no_id_resp.json()["duplicate_count"] == 0
 
     eval_resp = await client.post(f"/api/v1/snapshots/evaluate/{system_id}")
     assert eval_resp.status_code == 201
@@ -127,7 +161,10 @@ async def test_duplicate_detection_and_snapshot_reproducibility(client: AsyncCli
     assert snap["schema_version"] == "1.3.0"
     assert snap["calculation_version"] == "1.3.0"
     assert snap["dimension_weights"]["drift"] == 0.30
-    assert len(snap["source_event_ids"]) == 2
+    assert snap["sample_count"] == 3
+    assert len(snap["source_event_ids"]) == 3
+    assert snap["dimension_scores"]["drift"]["confidence"] is None
+    assert snap["dimension_scores"]["drift"]["indicator_coverage"] == 0.3333
     assert set(snap["missing_dimensions"]) == {
         "performance",
         "fairness",

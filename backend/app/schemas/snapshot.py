@@ -13,7 +13,8 @@ class DimensionScoreSummary(BaseModel):
     risk_score: float | None = Field(default=None, ge=0.0, le=1.0)
     severity: RiskLevel
     status: EngineStatus
-    confidence: float = Field(..., ge=0.0, le=1.0)
+    indicator_coverage: float = Field(..., ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     engine_version: str
 
 

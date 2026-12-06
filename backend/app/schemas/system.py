@@ -12,6 +12,14 @@ from app.schemas.common import DimensionName
 WEIGHT_KEYS = tuple(f"weight_{d.value}" for d in DimensionName)
 
 
+POSITIVE_THRESHOLD_KEYS = (
+    "drift_psi_critical",
+    "drift_psi_outlier_upper",
+    "performance_latency_outlier_upper_ms",
+    "security_injection_critical",
+)
+
+
 class SystemCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -34,6 +42,10 @@ class SystemCreate(BaseModel):
     @field_validator("thresholds_config")
     @classmethod
     def validate_dimension_weights(cls, mapping: dict[str, float]) -> dict[str, float]:
+        for tkey in POSITIVE_THRESHOLD_KEYS:
+            if tkey in mapping and mapping[tkey] <= 0.0:
+                raise ValueError(f"Threshold '{tkey}' must be strictly positive (> 0.0).")
+
         provided_weights = {k: mapping[k] for k in WEIGHT_KEYS if k in mapping}
         if not provided_weights:
             return mapping
@@ -46,9 +58,7 @@ class SystemCreate(BaseModel):
         if total <= 0.0:
             raise ValueError("Configured dimension weights must sum to a positive value.")
         if len(provided_weights) == len(WEIGHT_KEYS) and abs(total - 1.0) > 0.01:
-            raise ValueError(
-                f"All five dimension weights must sum to 1.0 (got {total:.4f})."
-            )
+            raise ValueError(f"All five dimension weights must sum to 1.0 (got {total:.4f}).")
         return mapping
 
 

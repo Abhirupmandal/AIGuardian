@@ -25,10 +25,13 @@ class PerformanceEngine:
     def evaluate(self, ctx: EngineContext) -> DimensionEvaluation:
         baseline_acc = ctx.baseline_config.get("baseline_accuracy", 0.92)
         latency_sla_ms = ctx.baseline_config.get("latency_sla_ms", 250.0)
+        latency_outlier_upper = ctx.thresholds_config.get(
+            "performance_latency_outlier_upper_ms", latency_sla_ms * 10.0
+        )
 
         acc_vals = extract_metric_values(ctx.raw_events, self.dimension, "accuracy")
         raw_lat = extract_metric_values(ctx.raw_events, self.dimension, "latency_p95_ms")
-        lat_vals, lat_clipped = clip_outliers(raw_lat, lower=0.0, upper=latency_sla_ms * 10.0)
+        lat_vals, lat_clipped = clip_outliers(raw_lat, lower=0.0, upper=latency_outlier_upper)
         err_vals = extract_metric_values(ctx.raw_events, self.dimension, "error_rate")
         conf_vals = extract_metric_values(ctx.raw_events, self.dimension, "avg_confidence")
 
@@ -59,7 +62,9 @@ class PerformanceEngine:
                     f"p95 latency ({lat_mean:.1f} ms) exceeds SLA ({latency_sla_ms:.1f} ms)."
                 )
         if lat_clipped > 0:
-            findings.append(f"Clipped {lat_clipped} extreme latency outlier(s) > 10x SLA.")
+            findings.append(
+                f"Clipped {lat_clipped} latency outlier(s) > {latency_outlier_upper:.1f} ms."
+            )
 
         if err_mean is not None:
             available.append("error_rate")
@@ -81,7 +86,7 @@ class PerformanceEngine:
 
         risk_score = round(clamp01(sum(sub_scores) / len(sub_scores)), 4)
         availability = build_availability(available, EXPECTED_PERF_INDICATORS)
-        confidence = float(availability["availability_ratio"])
+        indicator_coverage = float(availability["availability_ratio"])
         status = (
             EngineStatus.OK
             if len(available) == len(EXPECTED_PERF_INDICATORS)
@@ -95,7 +100,8 @@ class PerformanceEngine:
             risk_score=risk_score,
             severity=score_to_severity(risk_score),
             status=status,
-            confidence=confidence,
+            indicator_coverage=indicator_coverage,
+            confidence=None,
             engine_version=self.version,
             indicators={
                 "avg_accuracy": acc_mean,
@@ -111,6 +117,9 @@ class PerformanceEngine:
                 "baselines": {
                     "baseline_accuracy": baseline_acc,
                     "latency_sla_ms": latency_sla_ms,
+                },
+                "thresholds": {
+                    "performance_latency_outlier_upper_ms": latency_outlier_upper,
                 },
             },
         )

@@ -28,15 +28,11 @@ class SecurityEngine:
 
     def evaluate(self, ctx: EngineContext) -> DimensionEvaluation:
         inj_vals = extract_metric_values(ctx.raw_events, self.dimension, "prompt_injection_rate")
-        eva_vals = extract_metric_values(
-            ctx.raw_events, self.dimension, "adversarial_evasion_rate"
-        )
+        eva_vals = extract_metric_values(ctx.raw_events, self.dimension, "adversarial_evasion_rate")
         exf_vals = extract_metric_values(
             ctx.raw_events, self.dimension, "data_exfiltration_attempt_rate"
         )
-        acc_vals = extract_metric_values(
-            ctx.raw_events, self.dimension, "unauthorized_access_rate"
-        )
+        acc_vals = extract_metric_values(ctx.raw_events, self.dimension, "unauthorized_access_rate")
 
         inj_mean = mean_or_none(inj_vals)
         eva_mean = mean_or_none(eva_vals)
@@ -82,7 +78,7 @@ class SecurityEngine:
 
         risk_score = round(clamp01(sum(sub_scores) / len(sub_scores)), 4)
         availability = build_availability(available, EXPECTED_SECURITY_INDICATORS)
-        confidence = float(availability["availability_ratio"])
+        indicator_coverage = float(availability["availability_ratio"])
         status = (
             EngineStatus.OK
             if len(available) == len(EXPECTED_SECURITY_INDICATORS)
@@ -96,7 +92,8 @@ class SecurityEngine:
             risk_score=risk_score,
             severity=score_to_severity(risk_score),
             status=status,
-            confidence=confidence,
+            indicator_coverage=indicator_coverage,
+            confidence=None,
             engine_version=self.version,
             indicators={
                 "avg_prompt_injection_rate": inj_mean,

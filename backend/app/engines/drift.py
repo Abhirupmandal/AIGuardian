@@ -23,8 +23,11 @@ class DriftEngine:
     version = "1.1.0"
 
     def evaluate(self, ctx: EngineContext) -> DimensionEvaluation:
+        psi_crit = ctx.thresholds_config.get("drift_psi_critical", 0.50)
+        psi_outlier_upper = ctx.thresholds_config.get("drift_psi_outlier_upper", 2.0)
+
         raw_psi = extract_metric_values(ctx.raw_events, self.dimension, "feature_psi")
-        psi_vals, psi_clipped = clip_outliers(raw_psi, lower=0.0, upper=2.0)
+        psi_vals, psi_clipped = clip_outliers(raw_psi, lower=0.0, upper=psi_outlier_upper)
         js_vals = extract_metric_values(ctx.raw_events, self.dimension, "prediction_drift_js")
         cov_vals = extract_metric_values(ctx.raw_events, self.dimension, "covariate_shift_score")
 
@@ -36,14 +39,15 @@ class DriftEngine:
         sub_scores: list[float] = []
         findings: list[str] = []
 
-        psi_crit = ctx.thresholds_config.get("drift_psi_critical", 0.50)
         if psi_mean is not None:
             available.append("feature_psi")
             sub_scores.append(clamp01(psi_mean / max(psi_crit, 1e-6)))
             if psi_mean >= 0.25:
                 findings.append(f"Elevated feature PSI detected ({psi_mean:.3f}).")
         if psi_clipped > 0:
-            findings.append(f"Clipped {psi_clipped} extreme feature_psi outlier(s) > 2.0.")
+            findings.append(
+                f"Clipped {psi_clipped} extreme feature_psi outlier(s) > {psi_outlier_upper}."
+            )
 
         if js_mean is not None:
             available.append("prediction_drift_js")
@@ -65,7 +69,7 @@ class DriftEngine:
 
         risk_score = round(clamp01(sum(sub_scores) / len(sub_scores)), 4)
         availability = build_availability(available, EXPECTED_DRIFT_INDICATORS)
-        confidence = float(availability["availability_ratio"])
+        indicator_coverage = float(availability["availability_ratio"])
         status = (
             EngineStatus.OK
             if len(available) == len(EXPECTED_DRIFT_INDICATORS)
@@ -79,7 +83,8 @@ class DriftEngine:
             risk_score=risk_score,
             severity=score_to_severity(risk_score),
             status=status,
-            confidence=confidence,
+            indicator_coverage=indicator_coverage,
+            confidence=None,
             engine_version=self.version,
             indicators={
                 "avg_feature_psi": psi_mean,
@@ -91,6 +96,9 @@ class DriftEngine:
             outliers_clipped=psi_clipped,
             normalization_metadata={
                 "formula": "mean(clip01(psi/psi_crit), clip01(js/0.50), clip01(cov/0.60))",
-                "thresholds": {"drift_psi_critical": psi_crit, "psi_outlier_upper": 2.0},
+                "thresholds": {
+                    "drift_psi_critical": psi_crit,
+                    "drift_psi_outlier_upper": psi_outlier_upper,
+                },
             },
         )

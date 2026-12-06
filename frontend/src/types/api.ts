@@ -33,7 +33,8 @@ export interface DimensionScoreSummary {
   risk_score: number | null;
   severity: RiskLevel;
   status: EngineStatus;
-  confidence: number;
+  indicator_coverage: number;
+  confidence: number | null;
   engine_version: string;
 }
 

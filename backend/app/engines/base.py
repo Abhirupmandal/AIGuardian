@@ -80,7 +80,8 @@ class DimensionEvaluation:
     risk_score: float | None
     severity: RiskLevel
     status: EngineStatus
-    confidence: float
+    indicator_coverage: float
+    confidence: float | None
     engine_version: str
     indicators: dict[str, float | None]
     findings: list[str]
@@ -101,7 +102,8 @@ def insufficient_data_evaluation(
         risk_score=None,
         severity=RiskLevel.UNKNOWN,
         status=EngineStatus.INSUFFICIENT_DATA,
-        confidence=0.0,
+        indicator_coverage=0.0,
+        confidence=None,
         engine_version=engine_version,
         indicators={},
         findings=[reason],

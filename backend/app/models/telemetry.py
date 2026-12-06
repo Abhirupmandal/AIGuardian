@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Uuid
+from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSONType, StringArrayType
@@ -17,7 +17,14 @@ class TelemetryEvent(Base):
     __table_args__ = (
         Index("idx_telemetry_system_time", "system_id", "event_timestamp"),
         Index("idx_telemetry_payload_hash", "system_id", "payload_hash"),
-        Index("idx_telemetry_client_event_id", "system_id", "client_event_id"),
+        Index(
+            "uq_telemetry_system_client_event_id",
+            "system_id",
+            "client_event_id",
+            unique=True,
+            postgresql_where=text("client_event_id IS NOT NULL"),
+            sqlite_where=text("client_event_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -37,9 +44,7 @@ class TelemetryEvent(Base):
     model_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     source_info: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
-    context_metadata: Mapped[dict[str, Any]] = mapped_column(
-        JSONType, nullable=False, default=dict
-    )
+    context_metadata: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     raw_metrics: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
     missing_fields: Mapped[list[str]] = mapped_column(StringArrayType, nullable=False, default=list)
     data_quality_score: Mapped[float] = mapped_column(Numeric(5, 4), nullable=False)

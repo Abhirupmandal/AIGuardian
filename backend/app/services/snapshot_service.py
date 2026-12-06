@@ -67,11 +67,17 @@ class SnapshotService:
                 f"No telemetry events found for system '{system_id}' in the last {window_minutes}m."
             )
 
+        valid_events = [e for e in events if not (e.quality_flags or {}).get("is_duplicate", False)]
+        if not valid_events:
+            raise InsufficientDataError(
+                f"No non-duplicate telemetry events found for system '{system_id}'."
+            )
+
         ctx = EngineContext(
             system_id=str(system.id),
             baseline_config=system.baseline_config or {},
             thresholds_config=system.thresholds_config or {},
-            raw_events=[e.raw_metrics for e in events],
+            raw_events=[e.raw_metrics for e in valid_events],
         )
 
         evaluations: list[DimensionEvaluation] = [
@@ -85,7 +91,12 @@ class SnapshotService:
         dimension_scores: dict[str, Any] = {}
         dimension_details: dict[str, Any] = {}
         measurement_availability: dict[str, Any] = {}
-        normalization_metadata: dict[str, Any] = {}
+        normalization_metadata: dict[str, Any] = {
+            "_config_snapshot": {
+                "baseline_config": system.baseline_config or {},
+                "thresholds_config": system.thresholds_config or {},
+            }
+        }
         engine_versions: dict[str, str] = {}
         missing_dimensions: list[str] = []
 
@@ -97,6 +108,7 @@ class SnapshotService:
                 "risk_score": ev.risk_score,
                 "severity": ev.severity.value,
                 "status": ev.status.value,
+                "indicator_coverage": ev.indicator_coverage,
                 "confidence": ev.confidence,
                 "engine_version": ev.engine_version,
             }
@@ -116,19 +128,16 @@ class SnapshotService:
             has_degraded_dimensions=has_degraded,
         )
 
-        quality_scores = [float(e.data_quality_score) for e in events]
+        quality_scores = [float(e.data_quality_score) for e in valid_events]
         avg_quality = round(fmean(quality_scores), 4)
-        missing_occurrences = sum(len(e.missing_fields or []) for e in events)
-        duplicate_events = sum(
-            1 for e in events if (e.quality_flags or {}).get("is_duplicate", False)
-        )
-        low_quality_warning = avg_quality < 0.60 or has_degraded or duplicate_events > 0
+        missing_occurrences = sum(len(e.missing_fields or []) for e in valid_events)
+        low_quality_warning = avg_quality < 0.60 or has_degraded
 
         data_quality_summary = {
             "avg_quality_score": avg_quality,
             "min_quality_score": round(min(quality_scores), 4),
             "missing_field_occurrences": missing_occurrences,
-            "duplicate_events": duplicate_events,
+            "duplicate_events_excluded": len(events) - len(valid_events),
             "low_quality_warning": low_quality_warning,
             "policy_compliant": policy_report.compliant,
             "triggered_policies": policy_report.triggered_policies,
@@ -141,7 +150,7 @@ class SnapshotService:
             snapshot_timestamp=window_end,
             window_start=window_start,
             window_end=window_end,
-            sample_count=len(events),
+            sample_count=len(valid_events),
             overall_risk_score=overall_score,
             risk_level=risk_level.value,
             data_quality_score=avg_quality,
@@ -153,7 +162,7 @@ class SnapshotService:
             measurement_availability=measurement_availability,
             normalization_metadata=normalization_metadata,
             data_quality_summary=data_quality_summary,
-            source_event_ids=[str(e.id) for e in events],
+            source_event_ids=[str(e.id) for e in valid_events],
             engine_versions=engine_versions,
         )
         return await self.snapshots.create(snapshot)

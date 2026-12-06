@@ -1,6 +1,8 @@
 """Telemetry ingestion and synthetic telemetry endpoints."""
 
+import logging
 import uuid
+from datetime import UTC, datetime
 from statistics import fmean
 
 from fastapi import APIRouter, Depends, status
@@ -10,7 +12,6 @@ from app.core.exceptions import NotFoundError
 from app.core.security import verify_api_key
 from app.db.session import get_db_session
 from app.models.system import AISystem
-from app.models.telemetry import TelemetryEvent
 from app.repositories.system_repo import SystemRepository
 from app.repositories.telemetry_repo import TelemetryRepository
 from app.schemas.telemetry import (
@@ -27,6 +28,8 @@ from app.services.quality_scorer import (
 )
 from app.services.snapshot_service import SnapshotService
 from app.services.synthetic_service import generate_synthetic_events
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"], dependencies=[Depends(verify_api_key)])
 
@@ -47,45 +50,13 @@ async def _persist_batch(
             systems_cache[item.system_id] = system
 
     has_inconsistent_ts = detect_inconsistent_batch_timestamps(items)
-
-    # Precompute hashes & lookup existing duplicates per system
-    hashes_by_index = [compute_payload_hash(item) for item in items]
-    seen_ids_per_sys: dict[uuid.UUID, set[uuid.UUID]] = {}
-    seen_hashes_per_sys: dict[uuid.UUID, set[str]] = {}
-
-    for sys_id in systems_cache:
-        c_ids = [it.event_id for it in items if it.system_id == sys_id and it.event_id is not None]
-        p_hashes = [
-            hashes_by_index[idx] for idx, it in enumerate(items) if it.system_id == sys_id
-        ]
-        ex_ids, ex_hashes = await tel_repo.find_existing_duplicates(sys_id, c_ids, p_hashes)
-        seen_ids_per_sys[sys_id] = ex_ids
-        seen_hashes_per_sys[sys_id] = ex_hashes
-
     batch_id = uuid.uuid4()
-    orm_events: list[TelemetryEvent] = []
     reports: list[TelemetryQualityReport] = []
+    accepted_count = 0
     duplicate_count = 0
 
-    for idx, item in enumerate(items):
-        p_hash = hashes_by_index[idx]
-        sys_seen_ids = seen_ids_per_sys[item.system_id]
-        sys_seen_hashes = seen_hashes_per_sys[item.system_id]
-
-        is_dup = (item.event_id is not None and item.event_id in sys_seen_ids) or (
-            p_hash in sys_seen_hashes
-        )
-        if is_dup:
-            duplicate_count += 1
-        if item.event_id is not None:
-            sys_seen_ids.add(item.event_id)
-        sys_seen_hashes.add(p_hash)
-
-        qa = assess_telemetry_quality(
-            item,
-            is_duplicate=is_dup,
-            has_inconsistent_timestamp=has_inconsistent_ts,
-        )
+    for item in items:
+        p_hash = compute_payload_hash(item)
         event_id = uuid.uuid4()
         system_obj = systems_cache[item.system_id]
         model_ver = (
@@ -100,25 +71,51 @@ async def _persist_batch(
         )
         context_dict = item.context.model_dump(mode="json") if item.context else {}
 
-        orm_events.append(
-            TelemetryEvent(
-                id=event_id,
-                client_event_id=item.event_id,
-                system_id=item.system_id,
-                event_timestamp=item.timestamp,
-                batch_id=batch_id,
-                source=item.source.value,
-                schema_version=item.schema_version,
-                model_version=model_ver,
-                payload_hash=p_hash,
-                source_info=source_info_dict,
-                context_metadata=context_dict,
-                raw_metrics=item.metrics.model_dump(mode="json"),
-                missing_fields=qa.missing_fields,
-                data_quality_score=qa.data_quality_score,
-                quality_flags=qa.quality_flags,
-            )
+        pre_qa = assess_telemetry_quality(
+            item,
+            is_duplicate=False,
+            has_inconsistent_timestamp=has_inconsistent_ts,
         )
+
+        inserted = await tel_repo.insert_idempotent(
+            {
+                "id": event_id,
+                "client_event_id": item.event_id,
+                "system_id": item.system_id,
+                "event_timestamp": item.timestamp,
+                "ingested_at": datetime.now(UTC),
+                "batch_id": batch_id,
+                "source": item.source.value,
+                "schema_version": item.schema_version,
+                "model_version": model_ver,
+                "payload_hash": p_hash,
+                "source_info": source_info_dict,
+                "context_metadata": context_dict,
+                "raw_metrics": item.metrics.model_dump(mode="json"),
+                "missing_fields": pre_qa.missing_fields,
+                "data_quality_score": pre_qa.data_quality_score,
+                "quality_flags": pre_qa.quality_flags,
+            }
+        )
+
+        if inserted:
+            accepted_count += 1
+            qa = pre_qa
+            is_dup = False
+        else:
+            duplicate_count += 1
+            is_dup = True
+            qa = assess_telemetry_quality(
+                item,
+                is_duplicate=True,
+                has_inconsistent_timestamp=has_inconsistent_ts,
+            )
+            logger.warning(
+                "Duplicate telemetry event rejected atomically: system_id=%s client_event_id=%s",
+                item.system_id,
+                item.event_id,
+            )
+
         reports.append(
             TelemetryQualityReport(
                 event_id=event_id,
@@ -130,11 +127,10 @@ async def _persist_batch(
             )
         )
 
-    await tel_repo.add_many(orm_events)
     avg_q = round(fmean(r.data_quality_score for r in reports), 4)
     return TelemetryIngestResponse(
         batch_id=batch_id,
-        ingested_count=len(reports),
+        ingested_count=accepted_count,
         duplicate_count=duplicate_count,
         has_inconsistent_timestamps=has_inconsistent_ts,
         avg_quality_score=avg_q,
