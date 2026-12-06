@@ -1,6 +1,11 @@
 """Reproducible synthetic telemetry and incident-generation lab (Phase 1.4)."""
 
-from app.synthetic_lab.dataset_builder import DatasetBuilder, DatasetManifest, SplitDatasets
+from app.synthetic_lab.dataset_builder import (
+    DatasetBuilder,
+    DatasetManifest,
+    SplitConfig,
+    SplitDatasets,
+)
 from app.synthetic_lab.scenarios import (
     GroundTruthLabel,
     IncidentCategory,
@@ -17,5 +22,6 @@ __all__ = [
     "QualityPerturbationSpec",
     "RecoverySpec",
     "ScenarioConfig",
+    "SplitConfig",
     "SplitDatasets",
 ]

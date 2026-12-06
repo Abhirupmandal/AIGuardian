@@ -38,11 +38,21 @@ def _clamp(val: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, val))
 
 
+def _alpha_to_severity(effective_alpha: float) -> RiskLevel:
+    if effective_alpha < 0.25:
+        return RiskLevel.LOW
+    if effective_alpha < 0.50:
+        return RiskLevel.MEDIUM
+    if effective_alpha < 0.75:
+        return RiskLevel.HIGH
+    return RiskLevel.CRITICAL
+
+
 def _compute_phase_and_alpha(
     ts: datetime,
     cfg: ScenarioConfig,
     lag_seconds: float = 0.0,
-) -> tuple[Literal["normal", "onset", "active", "recovery"], float]:
+) -> tuple[Literal["normal", "onset", "active", "recovery", "quality_degraded"], float]:
     """Compute incident phase and normalized intensity alpha in [0.0, 1.0]."""
     if cfg.category == IncidentCategory.NORMAL_OPERATION or cfg.incident_start is None:
         return "normal", 0.0
@@ -53,27 +63,32 @@ def _compute_phase_and_alpha(
     if ts < effective_start:
         return "normal", 0.0
 
+    if cfg.category == IncidentCategory.MISSING_NOISY_DELAYED:
+        return ("quality_degraded", 0.0) if ts <= effective_end else ("normal", 0.0)
+
     if ts <= effective_end:
         duration = max((effective_end - effective_start).total_seconds(), 1.0)
         elapsed = (ts - effective_start).total_seconds()
         if cfg.category == IncidentCategory.GRADUAL_DATA_DRIFT:
             alpha = _clamp(elapsed / duration, 0.0, 1.0)
-            phase: Literal["normal", "onset", "active", "recovery"] = (
+            phase: Literal["normal", "onset", "active", "recovery", "quality_degraded"] = (
                 "onset" if alpha < 0.25 else "active"
             )
             return phase, alpha
         return "active", 1.0
 
-    # Post-incident recovery window
+    # Post-incident recovery window with explicit completion threshold
     rec = cfg.recovery_characteristics
     if rec.recovery_type == "none":
         return "active", 1.0
     if rec.recovery_type == "step":
-        return "recovery", 0.0
+        return "normal", 0.0
 
     dt = (ts - effective_end).total_seconds()
-    alpha = math.exp(-math.log(2.0) * dt / max(rec.half_life_seconds, 1.0))
-    return "recovery", _clamp(alpha, 0.0, 1.0)
+    alpha = _clamp(math.exp(-math.log(2.0) * dt / max(rec.half_life_seconds, 1.0)), 0.0, 1.0)
+    if alpha <= rec.recovery_completion_threshold:
+        return "normal", 0.0
+    return "recovery", alpha
 
 
 def generate_scenario_sequence(
@@ -89,6 +104,9 @@ def generate_scenario_sequence(
         QualityPerturbationSpec(dropout_rate=0.35, noise_std=0.05, max_delay_seconds=180)
         if cfg.category == IncidentCategory.MISSING_NOISY_DELAYED
         else QualityPerturbationSpec()
+    )
+    has_quality_perturbation = (
+        pert.dropout_rate > 0.0 or pert.noise_std > 0.0 or pert.max_delay_seconds > 0
     )
 
     step = timedelta(seconds=cfg.step_seconds)
@@ -193,15 +211,19 @@ def generate_scenario_sequence(
             cpu += 0.40 * a_ops * scale
             mem += 0.38 * a_ops * scale
 
-        # Additive Gaussian noise perturbation
-        if pert.noise_std > 0.0:
+        # Quality perturbation applies only during quality_degraded or across sequence if configured
+        apply_perturbation = has_quality_perturbation and (
+            cat != IncidentCategory.MISSING_NOISY_DELAYED or phase == "quality_degraded"
+        )
+        if apply_perturbation and pert.noise_std > 0.0:
             psi += abs(rng.gauss(0.0, pert.noise_std))
             acc += rng.gauss(0.0, pert.noise_std * 0.5)
             cpu += rng.gauss(0.0, pert.noise_std)
 
-        # Build bounded metrics with optional MCAR dropout
-        def _maybe(val: float, lo: float, hi: float) -> float | None:
-            if pert.dropout_rate > 0.0 and rng.random() < pert.dropout_rate:
+        def _maybe(
+            val: float, lo: float, hi: float, perturb: bool = apply_perturbation
+        ) -> float | None:
+            if perturb and pert.dropout_rate > 0.0 and rng.random() < pert.dropout_rate:
                 return None
             return round(_clamp(val, lo, hi), 4)
 
@@ -234,7 +256,6 @@ def generate_scenario_sequence(
             dependency_timeout_rate=_maybe(tmo, 0.0, 1.0),
         )
 
-        # Ensure at least one dimension remains populated under high dropout
         if all(
             m is None
             for m in (
@@ -247,7 +268,11 @@ def generate_scenario_sequence(
         ):
             drift.feature_psi = round(_clamp(psi, 0.0, 2.0), 4)
 
-        delay_sec = rng.randint(0, pert.max_delay_seconds) if pert.max_delay_seconds > 0 else 0
+        delay_sec = (
+            rng.randint(0, pert.max_delay_seconds)
+            if apply_perturbation and pert.max_delay_seconds > 0
+            else 0
+        )
         payload = TelemetryMetricsPayload(
             drift=drift,
             performance=performance,
@@ -278,19 +303,33 @@ def generate_scenario_sequence(
             )
         )
 
-        is_incident = phase in ("onset", "active")
+        is_sys_inc = phase in ("onset", "active", "recovery")
+        is_qual_evt = phase == "quality_degraded" or (
+            apply_perturbation and (pert.dropout_rate > 0.0 or pert.max_delay_seconds > 0)
+        )
+        incident_id = f"{cfg.scenario_id}:incident" if is_sys_inc else None
+        if phase in ("onset", "active"):
+            label_severity = cfg.severity
+        elif phase == "recovery":
+            label_severity = _alpha_to_severity(eff)
+        else:
+            label_severity = RiskLevel.LOW
+
         labels.append(
             GroundTruthLabel(
                 event_index=idx,
                 event_id=event_id,
                 timestamp=current,
                 scenario_id=cfg.scenario_id,
+                source_scenario_ids=[cfg.scenario_id],
                 system_id=cfg.system_id,
-                is_incident=is_incident,
-                phase=phase,
+                incident_id=incident_id,
+                is_system_incident=is_sys_inc,
+                is_telemetry_quality_event=is_qual_evt,
+                incident_phase=phase,
                 incident_category=cfg.category,
-                affected_dimensions=list(cfg.affected_dimensions),
-                true_severity=cfg.severity if is_incident else RiskLevel.LOW,
+                affected_dimensions=list(cfg.affected_dimensions) if is_sys_inc else [],
+                severity=label_severity,
             )
         )
 

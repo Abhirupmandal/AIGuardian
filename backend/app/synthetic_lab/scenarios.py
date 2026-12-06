@@ -30,6 +30,7 @@ class RecoverySpec(BaseModel):
 
     recovery_type: Literal["none", "step", "exponential"] = "exponential"
     half_life_seconds: float = Field(default=300.0, gt=0.0)
+    recovery_completion_threshold: float = Field(default=0.10, gt=0.0, lt=1.0)
 
 
 class QualityPerturbationSpec(BaseModel):
@@ -85,9 +86,12 @@ class GroundTruthLabel(BaseModel):
     event_id: uuid.UUID
     timestamp: datetime
     scenario_id: str
+    source_scenario_ids: list[str]
     system_id: uuid.UUID
-    is_incident: bool
-    phase: Literal["normal", "onset", "active", "recovery"]
+    incident_id: str | None = None
+    is_system_incident: bool
+    is_telemetry_quality_event: bool
+    incident_phase: Literal["normal", "onset", "active", "recovery", "quality_degraded"]
     incident_category: IncidentCategory
     affected_dimensions: list[DimensionName]
-    true_severity: RiskLevel
+    severity: RiskLevel
