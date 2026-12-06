@@ -90,9 +90,7 @@ class ScenarioConfig(BaseModel):
 
                 pre_start = self.incident_start - timedelta(seconds=self.precursor_seconds)
                 if pre_start < self.start_time:
-                    raise ValueError(
-                        "incident_start - precursor_seconds must be >= start_time."
-                    )
+                    raise ValueError("incident_start - precursor_seconds must be >= start_time.")
         return self
 
 
