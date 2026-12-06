@@ -188,7 +188,7 @@ def evaluate_predictions(
         false_alert_rate_per_hour=round(far, 4),
         early_prediction_count=early_count,
         post_onset_detection_count=post_onset_count,
-        early_prediction_rate=round(early_count / tp, 4) if tp > 0 else 0.0,
+        early_prediction_rate=round(early_count / len(incidents), 4) if incidents else 0.0,
         early_median_lead_time_seconds=round(early_med_lt, 2) if early_med_lt is not None else None,
         post_onset_median_delay_seconds=(
             round(post_med_delay, 2) if post_med_delay is not None else None
