@@ -1,0 +1,63 @@
+export type DimensionName = "drift" | "performance" | "fairness" | "safety" | "governance";
+
+export type RiskLevel = "low" | "medium" | "high" | "critical" | "unknown";
+
+export type EngineStatus = "ok" | "degraded" | "insufficient_data";
+
+export type SyntheticScenario =
+  | "normal"
+  | "data_drift"
+  | "performance_degradation"
+  | "fairness_skew"
+  | "safety_incident"
+  | "degraded_quality";
+
+export interface AISystem {
+  id: string;
+  slug: string;
+  name: string;
+  model_version: string;
+  environment: string;
+  risk_tier: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface DimensionScoreSummary {
+  risk_score: number | null;
+  severity: RiskLevel;
+  status: EngineStatus;
+  confidence: number;
+  engine_version: string;
+}
+
+export interface DimensionDetail {
+  indicators: Record<string, number | null>;
+  findings: string[];
+}
+
+export interface MetricSnapshot {
+  id: string;
+  system_id: string;
+  snapshot_timestamp: string;
+  window_start: string;
+  window_end: string;
+  sample_count: number;
+  overall_risk_score: number | null;
+  risk_level: RiskLevel;
+  has_degraded_dimensions: boolean;
+  dimension_scores: Record<DimensionName, DimensionScoreSummary>;
+  dimension_details: Record<DimensionName, DimensionDetail>;
+  data_quality_summary: {
+    avg_quality_score: number;
+    min_quality_score: number;
+    missing_field_occurrences: number;
+  };
+  engine_versions: Record<string, string>;
+}
+
+export interface SnapshotHistoryResponse {
+  system_id: string;
+  total: number;
+  items: MetricSnapshot[];
+}
