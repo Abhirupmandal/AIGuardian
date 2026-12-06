@@ -53,6 +53,7 @@ class ScenarioConfig(BaseModel):
     start_time: datetime
     end_time: datetime
     step_seconds: int = Field(default=60, ge=1, le=3600)
+    precursor_seconds: int = Field(default=0, ge=0, le=3600)
     incident_start: datetime | None = None
     incident_end: datetime | None = None
     affected_dimensions: list[DimensionName] = Field(default_factory=list)
@@ -76,6 +77,22 @@ class ScenarioConfig(BaseModel):
                 raise ValueError("incident_end must be >= incident_start.")
             if self.incident_start < self.start_time or self.incident_end > self.end_time:
                 raise ValueError("Incident interval must fall within [start_time, end_time].")
+            if self.precursor_seconds > 0:
+                from datetime import timedelta
+
+                if (
+                    self.incident_start - timedelta(seconds=self.precursor_seconds)
+                    < self.start_time
+                ):
+                    raise ValueError("incident_start - precursor_seconds must be >= start_time.")
+            if self.precursor_seconds > 0:
+                from datetime import timedelta
+
+                pre_start = self.incident_start - timedelta(seconds=self.precursor_seconds)
+                if pre_start < self.start_time:
+                    raise ValueError(
+                        "incident_start - precursor_seconds must be >= start_time."
+                    )
         return self
 
 

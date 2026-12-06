@@ -28,7 +28,12 @@ from app.schemas.common import DimensionName, EngineStatus
 from app.schemas.snapshot import DimensionScoreSummary, MetricSnapshotResponse
 from app.schemas.telemetry import TelemetryIngestItem
 from app.services.quality_scorer import assess_telemetry_quality
-from app.synthetic_lab.benchmarks import DEFAULT_BENCHMARK_SEEDS, build_96h_multiseed_benchmark
+from app.synthetic_lab.benchmarks import (
+    DEFAULT_BENCHMARK_SEEDS,
+    build_96h_multiseed_benchmark,
+    build_96h_predictive_multiseed_benchmark,
+)
+from app.synthetic_lab.dataset_builder import SplitDatasets
 
 THRESHOLDS: tuple[float, ...] = tuple(round(0.10 + 0.05 * i, 2) for i in range(17))
 
@@ -256,14 +261,13 @@ def run_single_experiment(
     )
 
 
-def run_benchmark_suite(
-    seeds: tuple[int, ...] = DEFAULT_BENCHMARK_SEEDS,
-    models: tuple[str, ...] = ("rule_baseline", "logistic_regression", "random_forest", "xgboost"),
-    ablations: tuple[AblationId, ...] = (AblationId.A, AblationId.B, AblationId.C, AblationId.D),
-    horizon_seconds: int = 300,
+def _run_suite_on_benchmarks(
+    benchmarks: dict[int, SplitDatasets],
+    seeds: tuple[int, ...],
+    models: tuple[str, ...],
+    ablations: tuple[AblationId, ...],
+    horizon_seconds: int,
 ) -> list[SeedExperimentResult]:
-    """Execute multi-seed, multi-model, multi-ablation benchmark on dataset_v2_96h_multiseed."""
-    benchmarks = build_96h_multiseed_benchmark(seeds=seeds)
     extractor = FeatureExtractor()
     results: list[SeedExperimentResult] = []
 
@@ -284,7 +288,6 @@ def run_benchmark_suite(
         for ab in ablations:
             for model_family in models:
                 if model_family == "rule_baseline" and ab != AblationId.A:
-                    # Rule baseline operates on current-state scores only; identical across B/C/D
                     continue
                 res = run_single_experiment(
                     model_family=model_family,
@@ -302,3 +305,25 @@ def run_benchmark_suite(
                 )
                 results.append(res)
     return results
+
+
+def run_benchmark_suite(
+    seeds: tuple[int, ...] = DEFAULT_BENCHMARK_SEEDS,
+    models: tuple[str, ...] = ("rule_baseline", "logistic_regression", "random_forest", "xgboost"),
+    ablations: tuple[AblationId, ...] = (AblationId.A, AblationId.B, AblationId.C, AblationId.D),
+    horizon_seconds: int = 300,
+) -> list[SeedExperimentResult]:
+    """Execute multi-seed, multi-model, multi-ablation benchmark on dataset_v2_96h_multiseed."""
+    benchmarks = build_96h_multiseed_benchmark(seeds=seeds)
+    return _run_suite_on_benchmarks(benchmarks, seeds, models, ablations, horizon_seconds)
+
+
+def run_predictive_benchmark_suite(
+    seeds: tuple[int, ...] = DEFAULT_BENCHMARK_SEEDS,
+    models: tuple[str, ...] = ("rule_baseline", "logistic_regression", "random_forest", "xgboost"),
+    ablations: tuple[AblationId, ...] = (AblationId.A, AblationId.B, AblationId.C, AblationId.D),
+    horizon_seconds: int = 300,
+) -> list[SeedExperimentResult]:
+    """Execute benchmark on dataset_v3_96h_predictive_multiseed (with 5m/10m/15m precursors)."""
+    benchmarks = build_96h_predictive_multiseed_benchmark(seeds=seeds)
+    return _run_suite_on_benchmarks(benchmarks, seeds, models, ablations, horizon_seconds)

@@ -29,6 +29,8 @@ class EvaluationMetrics(BaseModel):
     early_prediction_count: int
     post_onset_detection_count: int
     early_prediction_rate: float
+    early_median_lead_time_seconds: float | None = None
+    post_onset_median_delay_seconds: float | None = None
     quality_false_alert_count: int
     recovery_alert_count: int
     median_lead_time_seconds: float | None
@@ -162,6 +164,11 @@ def evaluate_predictions(
     )
 
     med_lt = float(median(lead_times)) if lead_times else None
+    early_lts = [lt for lt in lead_times if lt > 0]
+    post_delays = [-lt for lt in lead_times if lt <= 0]
+    early_med_lt = float(median(early_lts)) if early_lts else None
+    post_med_delay = float(median(post_delays)) if post_delays else None
+
     if len(lead_times) >= 2:
         q75, q25 = np.percentile(lead_times, [75, 25])
         iqr_lt: float | None = float(q75 - q25)
@@ -182,6 +189,10 @@ def evaluate_predictions(
         early_prediction_count=early_count,
         post_onset_detection_count=post_onset_count,
         early_prediction_rate=round(early_count / tp, 4) if tp > 0 else 0.0,
+        early_median_lead_time_seconds=round(early_med_lt, 2) if early_med_lt is not None else None,
+        post_onset_median_delay_seconds=(
+            round(post_med_delay, 2) if post_med_delay is not None else None
+        ),
         quality_false_alert_count=quality_fp,
         recovery_alert_count=recovery_alerts,
         median_lead_time_seconds=round(med_lt, 2) if med_lt is not None else None,

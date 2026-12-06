@@ -61,6 +61,19 @@ def _compute_phase_and_alpha(
     effective_end = cfg.incident_end or cfg.end_time
 
     if ts < effective_start:
+        if (
+            cfg.precursor_seconds > 0
+            and cfg.category != IncidentCategory.MISSING_NOISY_DELAYED
+            and lag_seconds == 0.0
+        ):
+            pre_start = cfg.incident_start - timedelta(seconds=cfg.precursor_seconds)
+            if ts >= pre_start:
+                frac = _clamp(
+                    (ts - pre_start).total_seconds() / max(cfg.precursor_seconds, 1.0),
+                    0.0,
+                    1.0,
+                )
+                return "normal", round(0.40 * (frac**1.2), 6)
         return "normal", 0.0
 
     if cfg.category == IncidentCategory.MISSING_NOISY_DELAYED:
@@ -201,15 +214,17 @@ def generate_scenario_sequence(
             )
             _, a_perf = _compute_phase_and_alpha(current, cfg, lag_seconds=0.15 * duration)
             _, a_ops = _compute_phase_and_alpha(current, cfg, lag_seconds=0.30 * duration)
+            a_perf_eff = max(a_perf, 0.75 * alpha if phase == "normal" else 0.0)
+            a_ops_eff = max(a_ops, 0.65 * alpha if phase == "normal" else 0.0)
             psi += 0.42 * eff
             js += 0.34 * eff
             cov += 0.40 * eff
-            acc -= 0.24 * a_perf * scale
-            lat += 580.0 * a_perf * scale
-            err += 0.09 * a_perf * scale
-            avail -= 0.045 * a_ops * scale
-            cpu += 0.40 * a_ops * scale
-            mem += 0.38 * a_ops * scale
+            acc -= 0.24 * a_perf_eff * scale
+            lat += 580.0 * a_perf_eff * scale
+            err += 0.09 * a_perf_eff * scale
+            avail -= 0.045 * a_ops_eff * scale
+            cpu += 0.40 * a_ops_eff * scale
+            mem += 0.38 * a_ops_eff * scale
 
         # Quality perturbation applies only during quality_degraded or across sequence if configured
         apply_perturbation = has_quality_perturbation and (
