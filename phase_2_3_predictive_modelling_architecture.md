@@ -29,14 +29,16 @@ class RiskPredictor(Protocol):
 
 ## 2. Feature Ablation Plan
 
-To isolate the contribution of temporal feature engineering, all four models are evaluated across four nested feature subsets under identical splits, targets, and seeds (`[101, 202, 303]`):
+To isolate the contribution of temporal feature engineering, all four models are evaluated across four **separate, controlled** feature configurations (note: **B** and **C** are distinct non-cumulative configurations) under identical splits, targets, and seeds (`[101, 202, 303]`):
 
-| Ablation ID | Description | Included Feature Families | Feature Count |
+| Ablation ID | Description | Exact Included Feature Names | Feature Count |
 |---|---|---|---:|
-| **A** | Current-State Only | `<dim>__score_latest` (5) + `overall__score_latest` (1) | 6 |
-| **B** | Current-State + Rolling Stats | A + `mean`, `max`, `min`, `std` (`300s`, `900s`, `1800s`) | 66 |
-| **C** | Current-State + Temporal Changes + Trends | A + `diff_1`, `rel_change_1`, `roc`, `slope`, `trend_dir` | 61 |
-| **D** | Complete Temporal Representation | Full `FeatureExtractor` (A + B + C + Volatility + Cross-Dim + Reliability) | 146 |
+| **A** | Current-State Only | `<dim>__score_latest` for all 5 dims + `overall__score_latest` | 6 |
+| **B** | Current-State + Rolling Stats | **A** + `<dim>__mean_<W>s`, `<dim>__max_<W>s`, `<dim>__min_<W>s`, `<dim>__std_<W>s` ($W \in \{300, 900, 1800\}$) | 66 |
+| **C** | Current-State + Temporal Changes + Trends | **A** + `<dim>__diff_1`, `<dim>__rel_change_1`, `<dim>__roc_<W>s`, `<dim>__slope_<W>s`, `<dim>__trend_dir_<W>s` ($W \in \{300, 900, 1800\}$) | 61 |
+| **D** | Complete Temporal Representation | Full `FeatureExtractor` output (**A** + Rolling Stats + Temporal Changes + Trends + Volatility + Cross-Dim + Data Reliability) | 146 |
+
+Feature ordering is strictly deterministic (`FeatureExtractor.feature_names()` order filtered by configuration), and zero ground-truth or target fields ever enter the feature matrix $X$.
 
 ---
 

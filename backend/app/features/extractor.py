@@ -201,8 +201,7 @@ class FeatureExtractor:
 
         overall_val = (
             float(current.overall_risk_score)
-            if current.overall_risk_score is not None
-            and math.isfinite(current.overall_risk_score)
+            if current.overall_risk_score is not None and math.isfinite(current.overall_risk_score)
             else NAN
         )
         row.append(overall_val)

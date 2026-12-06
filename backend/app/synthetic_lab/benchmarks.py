@@ -8,9 +8,7 @@ from app.synthetic_lab.dataset_builder import DatasetBuilder, SplitConfig, Split
 from app.synthetic_lab.scenarios import IncidentCategory, RecoverySpec, ScenarioConfig
 
 DEFAULT_BENCHMARK_SEEDS: tuple[int, ...] = (101, 202, 303)
-SpecTuple = tuple[
-    str, IncidentCategory, int, int, int | None, int, list[DimensionName], RiskLevel
-]
+SpecTuple = tuple[str, IncidentCategory, int, int, int | None, int, list[DimensionName], RiskLevel]
 
 
 def _sc(
