@@ -46,6 +46,21 @@ def mean_or_none(values: list[float]) -> float | None:
     return round(fmean(values), 6) if values else None
 
 
+def build_availability(
+    available_names: list[str],
+    expected_names: tuple[str, ...],
+) -> dict[str, Any]:
+    """Build standardized measurement availability metadata."""
+    missing = [name for name in expected_names if name not in available_names]
+    ratio = round(len(available_names) / len(expected_names), 4) if expected_names else 0.0
+    return {
+        "available_indicators": len(available_names),
+        "expected_indicators": len(expected_names),
+        "availability_ratio": ratio,
+        "missing_indicators": missing,
+    }
+
+
 @dataclass(frozen=True)
 class EngineContext:
     """Immutable evaluation context passed to each independent monitoring engine."""
@@ -69,12 +84,16 @@ class DimensionEvaluation:
     engine_version: str
     indicators: dict[str, float | None]
     findings: list[str]
+    measurement_availability: dict[str, Any] = field(default_factory=dict)
+    outliers_clipped: int = 0
+    normalization_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def insufficient_data_evaluation(
     dimension: DimensionName,
     engine_version: str,
     reason: str,
+    expected_names: tuple[str, ...] = (),
 ) -> DimensionEvaluation:
     """Standardized degraded/insufficient-data response when metrics are absent."""
     return DimensionEvaluation(
@@ -86,6 +105,9 @@ def insufficient_data_evaluation(
         engine_version=engine_version,
         indicators={},
         findings=[reason],
+        measurement_availability=build_availability([], expected_names),
+        outliers_clipped=0,
+        normalization_metadata={},
     )
 
 

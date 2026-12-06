@@ -28,6 +28,8 @@ class EngineStatus(StrEnum):
 class TelemetrySource(StrEnum):
     LIVE = "live"
     SYNTHETIC = "synthetic"
+    CSV_BATCH = "csv_batch"
+    JSON_BATCH = "json_batch"
 
 
 class SyntheticScenario(StrEnum):

@@ -1,6 +1,7 @@
-"""Integration tests for auth enforcement, weight validation, and snapshot workflow."""
+"""Integration tests for auth enforcement, duplicates, weights, and reproducibility."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from httpx import AsyncClient
@@ -71,12 +72,12 @@ async def test_per_system_weight_validation(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_full_telemetry_to_snapshot_history_workflow(client: AsyncClient) -> None:
+async def test_duplicate_detection_and_snapshot_reproducibility(client: AsyncClient) -> None:
     sys_resp = await client.post(
         "/api/v1/systems",
         json={
-            "slug": "fraud-detector-v1",
-            "name": "Fraud Detector v1",
+            "slug": "repro-detector-v1",
+            "name": "Reproducibility Detector",
             "model_version": "1.2.0",
             "environment": "prod",
             "risk_tier": "critical",
@@ -94,52 +95,45 @@ async def test_full_telemetry_to_snapshot_history_workflow(client: AsyncClient) 
     assert sys_resp.status_code == 201
     system_id = sys_resp.json()["id"]
 
-    syn_resp = await client.post(
-        "/api/v1/telemetry/synthetic",
+    ts = datetime.now(UTC).isoformat()
+    client_event_id = str(uuid.uuid4())
+    dup_resp = await client.post(
+        "/api/v1/telemetry/ingest",
         json={
-            "system_id": system_id,
-            "scenario": "security_incident",
-            "count": 8,
-            "seed": 7,
-            "evaluate_after_ingest": True,
+            "events": [
+                {
+                    "event_id": client_event_id,
+                    "system_id": system_id,
+                    "timestamp": ts,
+                    "metrics": {"drift": {"feature_psi": 0.08}},
+                },
+                {
+                    "event_id": client_event_id,
+                    "system_id": system_id,
+                    "timestamp": ts,
+                    "metrics": {"drift": {"feature_psi": 0.08}},
+                },
+            ]
         },
     )
-    assert syn_resp.status_code == 201
-    body = syn_resp.json()
-    assert body["ingest"]["ingested_count"] == 8
-    assert body["snapshot_id"] is not None
+    assert dup_resp.status_code == 201
+    dup_body = dup_resp.json()
+    assert dup_body["duplicate_count"] == 1
+    assert dup_body["events"][1]["is_duplicate"] is True
 
-    latest_resp = await client.get(f"/api/v1/snapshots/{system_id}/latest")
-    assert latest_resp.status_code == 200
-    latest = latest_resp.json()
-    assert latest["sample_count"] == 8
-    assert set(latest["dimension_scores"].keys()) == {
-        "drift",
+    eval_resp = await client.post(f"/api/v1/snapshots/evaluate/{system_id}")
+    assert eval_resp.status_code == 201
+    snap = eval_resp.json()
+    assert snap["schema_version"] == "1.3.0"
+    assert snap["calculation_version"] == "1.3.0"
+    assert snap["dimension_weights"]["drift"] == 0.30
+    assert len(snap["source_event_ids"]) == 2
+    assert set(snap["missing_dimensions"]) == {
         "performance",
         "fairness",
         "security",
         "operational_health",
     }
-    assert latest["dimension_scores"]["security"]["risk_score"] >= 0.75
-
-    # Ingest partial telemetry (missing 4 dimensions -> must NOT be treated as 0 risk)
-    ingest_resp = await client.post(
-        "/api/v1/telemetry/ingest",
-        json={
-            "events": [
-                {
-                    "system_id": system_id,
-                    "metrics": {"drift": {"feature_psi": 0.04}},
-                }
-            ]
-        },
-    )
-    assert ingest_resp.status_code == 201
-    assert len(ingest_resp.json()["events"][0]["missing_fields"]) > 0
-
-    eval_resp = await client.post(f"/api/v1/snapshots/evaluate/{system_id}")
-    assert eval_resp.status_code == 201
-
-    hist_resp = await client.get(f"/api/v1/snapshots/{system_id}/history")
-    assert hist_resp.status_code == 200
-    assert hist_resp.json()["total"] == 2
+    assert snap["data_quality_summary"]["low_quality_warning"] is True
+    assert "drift" in snap["normalization_metadata"]
+    assert "drift" in snap["measurement_availability"]

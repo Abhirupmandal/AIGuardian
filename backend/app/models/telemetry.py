@@ -11,12 +11,17 @@ from app.db.base import Base, JSONType, StringArrayType
 
 
 class TelemetryEvent(Base):
-    """Raw telemetry payload with data-quality metadata."""
+    """Raw telemetry payload with data-quality and provenance metadata."""
 
     __tablename__ = "telemetry_events"
-    __table_args__ = (Index("idx_telemetry_system_time", "system_id", "event_timestamp"),)
+    __table_args__ = (
+        Index("idx_telemetry_system_time", "system_id", "event_timestamp"),
+        Index("idx_telemetry_payload_hash", "system_id", "payload_hash"),
+        Index("idx_telemetry_client_event_id", "system_id", "client_event_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    client_event_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     system_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("ai_systems.id", ondelete="CASCADE"),
@@ -29,6 +34,12 @@ class TelemetryEvent(Base):
     batch_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
     schema_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    model_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    source_info: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    context_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
     raw_metrics: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
     missing_fields: Mapped[list[str]] = mapped_column(StringArrayType, nullable=False, default=list)
     data_quality_score: Mapped[float] = mapped_column(Numeric(5, 4), nullable=False)

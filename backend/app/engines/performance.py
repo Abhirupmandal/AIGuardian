@@ -3,24 +3,32 @@
 from app.engines.base import (
     DimensionEvaluation,
     EngineContext,
+    build_availability,
     clamp01,
     extract_metric_values,
     insufficient_data_evaluation,
     mean_or_none,
     score_to_severity,
 )
+from app.engines.normalization import clip_outliers
 from app.schemas.common import DimensionName, EngineStatus
+
+EXPECTED_PERF_INDICATORS = ("accuracy", "latency_p95_ms", "error_rate", "avg_confidence")
 
 
 class PerformanceEngine:
     """Evaluates accuracy degradation, p95 latency SLA breaches, error rate, and confidence."""
 
     dimension = DimensionName.PERFORMANCE
-    version = "1.0.0"
+    version = "1.1.0"
 
     def evaluate(self, ctx: EngineContext) -> DimensionEvaluation:
+        baseline_acc = ctx.baseline_config.get("baseline_accuracy", 0.92)
+        latency_sla_ms = ctx.baseline_config.get("latency_sla_ms", 250.0)
+
         acc_vals = extract_metric_values(ctx.raw_events, self.dimension, "accuracy")
-        lat_vals = extract_metric_values(ctx.raw_events, self.dimension, "latency_p95_ms")
+        raw_lat = extract_metric_values(ctx.raw_events, self.dimension, "latency_p95_ms")
+        lat_vals, lat_clipped = clip_outliers(raw_lat, lower=0.0, upper=latency_sla_ms * 10.0)
         err_vals = extract_metric_values(ctx.raw_events, self.dimension, "error_rate")
         conf_vals = extract_metric_values(ctx.raw_events, self.dimension, "avg_confidence")
 
@@ -29,13 +37,12 @@ class PerformanceEngine:
         err_mean = mean_or_none(err_vals)
         conf_mean = mean_or_none(conf_vals)
 
-        baseline_acc = ctx.baseline_config.get("baseline_accuracy", 0.92)
-        latency_sla_ms = ctx.baseline_config.get("latency_sla_ms", 250.0)
-
+        available: list[str] = []
         sub_scores: list[float] = []
         findings: list[str] = []
 
         if acc_mean is not None:
+            available.append("accuracy")
             acc_drop = max(0.0, baseline_acc - acc_mean)
             sub_scores.append(clamp01(acc_drop / 0.30))
             if acc_drop >= 0.08:
@@ -44,19 +51,24 @@ class PerformanceEngine:
                 )
 
         if lat_mean is not None:
+            available.append("latency_p95_ms")
             lat_ratio = max(0.0, (lat_mean - latency_sla_ms) / max(latency_sla_ms, 1.0))
             sub_scores.append(clamp01(lat_ratio / 2.0))
             if lat_mean > latency_sla_ms * 1.5:
                 findings.append(
                     f"p95 latency ({lat_mean:.1f} ms) exceeds SLA ({latency_sla_ms:.1f} ms)."
                 )
+        if lat_clipped > 0:
+            findings.append(f"Clipped {lat_clipped} extreme latency outlier(s) > 10x SLA.")
 
         if err_mean is not None:
+            available.append("error_rate")
             sub_scores.append(clamp01(err_mean / 0.15))
             if err_mean >= 0.05:
                 findings.append(f"Elevated error rate ({err_mean:.3%}).")
 
         if conf_mean is not None:
+            available.append("avg_confidence")
             sub_scores.append(clamp01(max(0.0, 0.85 - conf_mean) / 0.35))
 
         if not sub_scores:
@@ -64,11 +76,17 @@ class PerformanceEngine:
                 self.dimension,
                 self.version,
                 "No performance telemetry metrics available in window.",
+                EXPECTED_PERF_INDICATORS,
             )
 
         risk_score = round(clamp01(sum(sub_scores) / len(sub_scores)), 4)
-        confidence = round(len(sub_scores) / 4.0, 4)
-        status = EngineStatus.OK if len(sub_scores) == 4 else EngineStatus.DEGRADED
+        availability = build_availability(available, EXPECTED_PERF_INDICATORS)
+        confidence = float(availability["availability_ratio"])
+        status = (
+            EngineStatus.OK
+            if len(available) == len(EXPECTED_PERF_INDICATORS)
+            else EngineStatus.DEGRADED
+        )
         if not findings:
             findings.append("Model accuracy, latency, and error rates are within SLA.")
 
@@ -86,4 +104,13 @@ class PerformanceEngine:
                 "avg_confidence": conf_mean,
             },
             findings=findings,
+            measurement_availability=availability,
+            outliers_clipped=lat_clipped,
+            normalization_metadata={
+                "formula": "mean(acc_drop/0.30, latency_overage/(2*sla), err/0.15, conf_drop/0.35)",
+                "baselines": {
+                    "baseline_accuracy": baseline_acc,
+                    "latency_sla_ms": latency_sla_ms,
+                },
+            },
         )

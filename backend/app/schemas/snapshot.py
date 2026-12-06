@@ -1,4 +1,4 @@
-"""Metric Snapshot response and evaluation request schemas."""
+"""Metric Snapshot response and evaluation request schemas (Contract v1.3.0)."""
 
 import uuid
 from datetime import datetime
@@ -28,16 +28,24 @@ class MetricSnapshotResponse(BaseModel):
 
     id: uuid.UUID
     system_id: uuid.UUID
+    schema_version: str
+    calculation_version: str
     snapshot_timestamp: datetime
     window_start: datetime
     window_end: datetime
     sample_count: int
     overall_risk_score: float | None
     risk_level: RiskLevel
+    data_quality_score: float
     has_degraded_dimensions: bool
+    missing_dimensions: list[str]
+    dimension_weights: dict[str, float]
     dimension_scores: dict[DimensionName, DimensionScoreSummary]
     dimension_details: dict[str, Any]
+    measurement_availability: dict[str, Any]
+    normalization_metadata: dict[str, Any]
     data_quality_summary: dict[str, Any]
+    source_event_ids: list[str]
     engine_versions: dict[str, str]
 
 

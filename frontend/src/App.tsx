@@ -179,10 +179,11 @@ export function App() {
         <div className="card">
           <h3>Data Quality Score</h3>
           <div className="metric-big">
-            {latest ? formatScore(latest.data_quality_summary.avg_quality_score) : "N/A"}
+            {latest ? formatScore(latest.data_quality_score) : "N/A"}
           </div>
           <small>
             Missing field hits: {latest?.data_quality_summary.missing_field_occurrences ?? 0}
+            {latest?.data_quality_summary.low_quality_warning ? " • Low-Quality Warning" : ""}
           </small>
         </div>
 

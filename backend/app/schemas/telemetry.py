@@ -1,12 +1,14 @@
-"""Telemetry ingestion, validation, and data-quality schemas."""
+"""Telemetry ingestion, validation, and data-quality schemas (Contract v1.1.0)."""
 
 import math
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.common import SyntheticScenario, TelemetrySource
+
+MAX_CLOCK_SKEW_SECONDS = 300
 
 
 def _validate_finite(value: float | None) -> float | None:
@@ -101,21 +103,54 @@ class TelemetryMetricsPayload(BaseModel):
         return self
 
 
+class ModelInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model_id: str | None = Field(default=None, min_length=1, max_length=64)
+    model_version: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class SourceInfo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_type: TelemetrySource = TelemetrySource.LIVE
+    collector_id: str = Field(default="rest-api", min_length=1, max_length=64)
+    channel: str = Field(default="http", min_length=1, max_length=32)
+
+
+class TelemetryContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: str | None = Field(default=None, max_length=32)
+    region: str | None = Field(default=None, max_length=32)
+    deployment_id: str | None = Field(default=None, max_length=64)
+    tags: dict[str, str] = Field(default_factory=dict)
+
+
 class TelemetryIngestItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    event_id: uuid.UUID | None = None
     system_id: uuid.UUID
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    schema_version: str = Field(default="1.0.0", min_length=1, max_length=16)
+    schema_version: str = Field(
+        default="1.1.0", min_length=5, max_length=16, pattern=r"^\d+\.\d+\.\d+$"
+    )
     source: TelemetrySource = TelemetrySource.LIVE
+    model_info: ModelInfo | None = None
+    source_info: SourceInfo | None = None
+    context: TelemetryContext | None = None
     metrics: TelemetryMetricsPayload
 
     @field_validator("timestamp")
     @classmethod
-    def ensure_utc(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=UTC)
-        return value.astimezone(UTC)
+    def ensure_utc_and_no_future_skew(cls, value: datetime) -> datetime:
+        utc_ts = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        if utc_ts > datetime.now(UTC) + timedelta(seconds=MAX_CLOCK_SKEW_SECONDS):
+            raise ValueError(
+                f"Telemetry timestamp cannot be more than {MAX_CLOCK_SKEW_SECONDS}s in the future."
+            )
+        return utc_ts
 
 
 class TelemetryIngestBatchRequest(BaseModel):
@@ -126,7 +161,9 @@ class TelemetryIngestBatchRequest(BaseModel):
 
 class TelemetryQualityReport(BaseModel):
     event_id: uuid.UUID
+    client_event_id: uuid.UUID | None = None
     data_quality_score: float
+    is_duplicate: bool = False
     missing_fields: list[str]
     quality_flags: dict[str, float | int | bool]
 
@@ -134,6 +171,8 @@ class TelemetryQualityReport(BaseModel):
 class TelemetryIngestResponse(BaseModel):
     batch_id: uuid.UUID
     ingested_count: int
+    duplicate_count: int = 0
+    has_inconsistent_timestamps: bool = False
     avg_quality_score: float
     events: list[TelemetryQualityReport]
 
