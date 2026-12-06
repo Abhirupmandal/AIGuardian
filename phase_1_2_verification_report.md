@@ -91,12 +91,21 @@ All 8 protected routes and the 1 public health route are covered by parametrized
 
 ## 6. Database Verification Results
 
-- **Live PostgreSQL 18 Container:** **Blocked / Not Executed.**
-  - `docker info` and `docker compose -f infra/docker-compose.yml up -d` failed with: `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.`
-  - `Get-Service *docker*` confirmed `com.docker.service` is `Stopped` (`StartType: Manual`), and launching `Docker Desktop.exe` from the non-elevated terminal did not bring up the Linux engine named pipe.
-  - Checked `C:\Program Files\PostgreSQL\18\bin\`: `psql.exe` and `initdb.exe` are not present (`False`).
-  - Consequently, tasks 2–10 (container health, `alembic upgrade head`, table/index verification, live PostgreSQL ingestion/snapshot persistence, and container restart persistence) were **not executed**.
-- **ORM & Integration Verification:** All SQLAlchemy 2.0 models, repositories, and end-to-end persistence flows were freshly re-verified against in-memory `aiosqlite` (`21 passed in 2.36s`). Live PostgreSQL verification remains required before Phase 1.3.
+- **Docker & Existing Resources:**
+  - `docker info` confirmed `ServerVersion=29.9.2`, `OSType=linux`, active context `desktop-linux` (`npipe:////./pipe/dockerDesktopLinuxEngine`).
+  - Existing containers (`votex-postgres` on `0.0.0.0:5432->5432/tcp`, `netbox-redis`, `netbox-postgres`) and their volumes were preserved untouched. Local `.env` was configured with `POSTGRES_PORT=5433` to avoid conflicting with `votex-postgres` on port `5432`.
+- **PostgreSQL 18 Compatibility Fixes Applied:**
+  - `infra/docker-compose.yml`: Updated volume mount from `/var/lib/postgresql/data` to `/var/lib/postgresql` (required by `postgres:18-alpine` image layout).
+  - `backend/alembic.ini`: Added missing `qualname = sqlalchemy.engine` and `qualname = alembic` to logger sections.
+- **Container Health & Migrations:**
+  - `aiguardian-postgres` (`postgres:18-alpine`) reached `Up (healthy)` on `0.0.0.0:5433->5432/tcp`; `pg_isready -U aiguardian -d aiguardian` returned `accepting connections`.
+  - `alembic upgrade head` applied `0001_initial_schema` cleanly (`PostgresqlImpl`).
+  - `psql` `\dt` and `\di` verified 4 tables (`ai_systems`, `telemetry_events`, `metric_snapshots`, `alembic_version`) and 8 indexes (`idx_telemetry_system_time`, `idx_snapshots_system_time`, `ix_ai_systems_slug`, primary/unique keys).
+- **Live API Persistence & Container Restart:**
+  - Created system `pg18-verify-sys` (`9955811b-e4b5-4a97-a049-c7633a8935bf`), ingested telemetry across all 5 dimensions, evaluated and retrieved snapshot `8be4b7b3-89fa-424b-a816-b17ea29b8b93` (`overall_risk_score=0.1073`, `risk_level=low`).
+  - Restarted `aiguardian-postgres` via `docker compose restart postgres`; post-restart `psql` queries and `GET /api/v1/systems` + `GET /api/v1/snapshots/{id}/latest` confirmed full data persistence.
+- **Unit & Integration Test Suite:**
+  - `pytest -v` (`21 passed in 0.74s`) verified API auth, weights validation, and end-to-end flows (using `aiosqlite` in-memory fixtures).
 
 ---
 
@@ -115,6 +124,6 @@ All 8 protected routes and the 1 public health route are covered by parametrized
 
 ## 8. Known Limitations
 
-1. **Live PostgreSQL Verification Pending:** Requires starting Docker Desktop to run `docker compose -f infra/docker-compose.yml up -d` and `alembic upgrade head`.
-2. **Threshold-Based Engines:** Current 5 engines use deterministic threshold/ratio normalization; ML-based anomaly detection, predictive Risk Intelligence Model, and SHAP explainability are deferred to Phase 1.3 / Phase 2+.
-3. **Single-Key Auth:** `X-API-Key` uses a single configured key in `.env` behind `verify_api_key`; multi-tenant RBAC / OIDC is deferred to Phase 2.
+1. **Threshold-Based Engines:** Current 5 engines use deterministic threshold/ratio normalization; ML-based anomaly detection, predictive Risk Intelligence Model, and SHAP explainability are deferred to Phase 1.3 / Phase 2+.
+2. **Single-Key Auth:** `X-API-Key` uses a single configured key in `.env` behind `verify_api_key`; multi-tenant RBAC / OIDC is deferred to Phase 2.
+3. **Pytest Fixture DB:** The automated `pytest` suite uses `aiosqlite` for fast isolated test execution, while live PostgreSQL 18 persistence was verified separately via Alembic + live FastAPI/HTTPX + `psql`.
