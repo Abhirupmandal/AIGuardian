@@ -91,8 +91,12 @@ All 8 protected routes and the 1 public health route are covered by parametrized
 
 ## 6. Database Verification Results
 
-- **Live PostgreSQL 18 Container:** **Pending / Not Executed.** Docker Desktop's Linux engine pipe (`//./pipe/dockerDesktopLinuxEngine`) was not running during this verification pass (`docker info` exited with code 1).
-- **ORM & Integration Verification:** All SQLAlchemy 2.0 models, repositories, and end-to-end persistence flows were verified against in-memory `aiosqlite` (`21 passed`). Live PostgreSQL container health, `alembic upgrade head`, and restart persistence must be executed once Docker Desktop is started.
+- **Live PostgreSQL 18 Container:** **Blocked / Not Executed.**
+  - `docker info` and `docker compose -f infra/docker-compose.yml up -d` failed with: `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.`
+  - `Get-Service *docker*` confirmed `com.docker.service` is `Stopped` (`StartType: Manual`), and launching `Docker Desktop.exe` from the non-elevated terminal did not bring up the Linux engine named pipe.
+  - Checked `C:\Program Files\PostgreSQL\18\bin\`: `psql.exe` and `initdb.exe` are not present (`False`).
+  - Consequently, tasks 2–10 (container health, `alembic upgrade head`, table/index verification, live PostgreSQL ingestion/snapshot persistence, and container restart persistence) were **not executed**.
+- **ORM & Integration Verification:** All SQLAlchemy 2.0 models, repositories, and end-to-end persistence flows were freshly re-verified against in-memory `aiosqlite` (`21 passed in 2.36s`). Live PostgreSQL verification remains required before Phase 1.3.
 
 ---
 
