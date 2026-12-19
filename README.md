@@ -9,6 +9,7 @@
 [![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![React + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TypeScript-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![Tests](https://img.shields.io/badge/Backend%20Tests-61%20Passed-2ea44f)](#verification--quality-checks)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 *Multi-Dimensional Monitoring • Causal Temporal Feature Engineering • Early Incident Prediction • Model-Specific SHAP Explainability*
 
@@ -199,3 +200,9 @@ All architecture blueprints, implementation reports, and independent audits live
 - [`docs/phase_2_3_predictive_modelling_implementation_report.md`](docs/phase_2_3_predictive_modelling_implementation_report.md), [`docs/phase_2_3_1_predictive_benchmark_validation_report.md`](docs/phase_2_3_1_predictive_benchmark_validation_report.md) & [`docs/phase_2_3_1_independent_audit_report.md`](docs/phase_2_3_1_independent_audit_report.md)
 - [`docs/phase_2_4_explainability_implementation_report.md`](docs/phase_2_4_explainability_implementation_report.md) & [`docs/phase_2_4_independent_explainability_audit_report.md`](docs/phase_2_4_independent_explainability_audit_report.md)
 - [`docs/synthetic_data_demonstration_readiness_report.md`](docs/synthetic_data_demonstration_readiness_report.md) & [`docs/final_pre_demo_verification_report.md`](docs/final_pre_demo_verification_report.md)
+
+---
+
+## License
+
+Copyright 2026 Abhirup Mandal. Licensed under the [Apache License, Version 2.0](LICENSE).
