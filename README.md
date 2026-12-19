@@ -192,10 +192,10 @@ npm run build
 
 ## Documentation & Audit Trail
 
-All architecture blueprints, implementation reports, and independent audits live at the repository root:
+All architecture blueprints, implementation reports, and independent audits live in [`docs/`](docs/):
 
-- `phase_1_2_verification_report.md` → `phase_1_4_3_dataset_integrity_report.md`
-- `phase_2_2_temporal_feature_implementation_report.md`
-- `phase_2_3_predictive_modelling_implementation_report.md` & `phase_2_3_1_predictive_benchmark_validation_report.md` & `phase_2_3_1_independent_audit_report.md`
-- `phase_2_4_explainability_implementation_report.md` & `phase_2_4_independent_explainability_audit_report.md`
-- `synthetic_data_demonstration_readiness_report.md` & `final_pre_demo_verification_report.md`
+- [`docs/phase_1_2_verification_report.md`](docs/phase_1_2_verification_report.md) → [`docs/phase_1_4_3_dataset_integrity_report.md`](docs/phase_1_4_3_dataset_integrity_report.md)
+- [`docs/phase_2_1_experimental_protocol.md`](docs/phase_2_1_experimental_protocol.md) & [`docs/phase_2_2_temporal_feature_implementation_report.md`](docs/phase_2_2_temporal_feature_implementation_report.md)
+- [`docs/phase_2_3_predictive_modelling_implementation_report.md`](docs/phase_2_3_predictive_modelling_implementation_report.md), [`docs/phase_2_3_1_predictive_benchmark_validation_report.md`](docs/phase_2_3_1_predictive_benchmark_validation_report.md) & [`docs/phase_2_3_1_independent_audit_report.md`](docs/phase_2_3_1_independent_audit_report.md)
+- [`docs/phase_2_4_explainability_implementation_report.md`](docs/phase_2_4_explainability_implementation_report.md) & [`docs/phase_2_4_independent_explainability_audit_report.md`](docs/phase_2_4_independent_explainability_audit_report.md)
+- [`docs/synthetic_data_demonstration_readiness_report.md`](docs/synthetic_data_demonstration_readiness_report.md) & [`docs/final_pre_demo_verification_report.md`](docs/final_pre_demo_verification_report.md)
