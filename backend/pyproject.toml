@@ -16,6 +16,14 @@ dependencies = [
     "xgboost>=2.1.0",
     "joblib>=1.4.0",
     "shap>=0.46.0",
+    "evidently>=0.7.0",
+    "pandas>=2.2.0,<3.0.0",
+    "scipy>=1.14.0",
+    "nannyml>=0.13.0",
+    "fairlearn>=0.12.0",
+    "pyod>=2.0.0",
+    "psutil>=6.0.0",
+    "prometheus-fastapi-instrumentator>=7.0.0",
 ]
 
 [project.optional-dependencies]
@@ -53,3 +61,9 @@ ignore = ["B008"]
 python_version = "3.12"
 strict = false
 ignore_missing_imports = true
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
