@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx
 from app.db.session import dispose_engine
+from app.monitoring.operational_monitor import setup_prometheus_instrumentation
 
 
 @asynccontextmanager
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(api_router)
+    setup_prometheus_instrumentation(app)
     return app
 
 
